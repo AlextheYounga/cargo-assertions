@@ -70,10 +70,14 @@ pub fn render_markdown(assertions: &[Assertion]) -> String {
     markdown
 }
 
-pub fn write_assertions_file(root: &Path) -> Result<()> {
+pub fn write_assertions_file(root: &Path, output: &Path) -> Result<()> {
     let assertions = collect_workspace_assertions(root)?;
     let markdown = render_markdown(&assertions);
-    let output = root.join("tests/ASSERTIONS.md");
+    let output = resolve_output_path(root, output);
+
+    if let Some(parent) = output.parent() {
+        fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))?;
+    }
 
     fs::write(&output, markdown).with_context(|| format!("Failed to write {}", output.display()))
 }
@@ -168,4 +172,8 @@ fn display_path(path: &Path) -> String {
 fn summarize_test_name(name: &str) -> String {
     let sentence = name.replace('_', " ");
     format!("{sentence}. ({name})")
+}
+
+fn resolve_output_path(root: &Path, output: &Path) -> PathBuf {
+    if output.is_absolute() { output.to_path_buf() } else { root.join(output) }
 }
