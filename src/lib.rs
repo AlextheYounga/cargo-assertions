@@ -9,6 +9,7 @@ use syn::visit::Visit;
 pub struct Assertion {
     pub file: String,
     pub function: Option<String>,
+    pub function_description: Option<String>,
     pub macro_name: String,
     pub expression: String,
 }
@@ -65,7 +66,10 @@ pub fn render_markdown(assertions: &[Assertion]) -> String {
         let function = assertion.function.as_deref().unwrap_or("module scope");
         if current_function.as_deref() != Some(function) {
             current_function = Some(function.to_string());
-            markdown.push_str(&format!("- {}\n", summarize_test_name(function)));
+            markdown.push_str(&format!(
+                "- {}\n",
+                summarize_test(function, assertion.function_description.as_deref())
+            ));
         }
     }
 
@@ -87,8 +91,14 @@ pub fn write_assertions_file(root: &Path, output: &Path) -> Result<()> {
 
 struct AssertionVisitor {
     path: String,
-    function_stack: Vec<String>,
+    function_stack: Vec<FunctionContext>,
     assertions: Vec<Assertion>,
+}
+
+#[derive(Clone, Debug)]
+struct FunctionContext {
+    name: String,
+    description: Option<String>,
 }
 
 impl AssertionVisitor {
@@ -103,7 +113,10 @@ impl AssertionVisitor {
 
 impl<'ast> Visit<'ast> for AssertionVisitor {
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        self.function_stack.push(item.sig.ident.to_string());
+        self.function_stack.push(FunctionContext {
+            name: item.sig.ident.to_string(),
+            description: doc_string_description(&item.attrs),
+        });
         syn::visit::visit_item_fn(self, item);
         self.function_stack.pop();
     }
@@ -112,7 +125,14 @@ impl<'ast> Visit<'ast> for AssertionVisitor {
         if let Some(name) = assertion_macro_name(&item.path) {
             self.assertions.push(Assertion {
                 file: self.path.clone(),
-                function: self.function_stack.last().cloned(),
+                function: self
+                    .function_stack
+                    .last()
+                    .map(|function| function.name.clone()),
+                function_description: self
+                    .function_stack
+                    .last()
+                    .and_then(|function| function.description.clone()),
                 macro_name: name,
                 expression: normalize_tokens(&item.tokens),
             });
@@ -168,6 +188,32 @@ fn normalize_tokens(tokens: &proc_macro2::TokenStream) -> String {
         .replace(" :: ", "::")
 }
 
+fn doc_string_description(attrs: &[syn::Attribute]) -> Option<String> {
+    let description = attrs
+        .iter()
+        .filter_map(|attr| match &attr.meta {
+            syn::Meta::NameValue(name_value) if name_value.path.is_ident("doc") => {
+                match &name_value.value {
+                    syn::Expr::Lit(expr_lit) => match &expr_lit.lit {
+                        syn::Lit::Str(value) => Some(value.value().trim().to_string()),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    if description.is_empty() {
+        None
+    } else {
+        Some(description)
+    }
+}
+
 fn sort_assertions(assertions: &mut [Assertion]) {
     assertions.sort_by(|left, right| {
         (
@@ -194,7 +240,11 @@ fn display_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-fn summarize_test_name(name: &str) -> String {
+fn summarize_test(name: &str, description: Option<&str>) -> String {
+    if let Some(description) = description {
+        return format!("{description} ({name})");
+    }
+
     let sentence = name.replace('_', " ");
     format!("{sentence}. ({name})")
 }
@@ -204,5 +254,67 @@ fn resolve_output_path(root: &Path, output: &Path) -> PathBuf {
         output.to_path_buf()
     } else {
         root.join(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Assertion, extract_assertions_from_source, render_markdown};
+
+    #[test]
+    fn extracts_doc_string_description_from_test_function() {
+        let source = r#"
+        /// Ensures single quotes escapes embedded single quotes
+        #[test]
+        fn shell_quote_single_escapes_embedded_single_quotes() {
+            assert_eq!(1, 1);
+        }
+        "#;
+
+        let assertions =
+            extract_assertions_from_source(Path::new("src/example.rs"), source).unwrap();
+
+        assert_eq!(assertions.len(), 1);
+        assert_eq!(
+            assertions[0].function_description.as_deref(),
+            Some("Ensures single quotes escapes embedded single quotes")
+        );
+    }
+
+    #[test]
+    fn render_uses_doc_string_instead_of_expanded_function_name() {
+        let markdown = render_markdown(&[Assertion {
+            file: "src/example.rs".into(),
+            function: Some("shell_quote_single_escapes_embedded_single_quotes".into()),
+            function_description: Some(
+                "Ensures single quotes escapes embedded single quotes".into(),
+            ),
+            macro_name: "assert_eq".into(),
+            expression: "1, 1".into(),
+        }]);
+
+        assert!(markdown.contains(
+            "- Ensures single quotes escapes embedded single quotes (shell_quote_single_escapes_embedded_single_quotes)"
+        ));
+        assert!(!markdown.contains(
+            "- shell quote single escapes embedded single quotes. (shell_quote_single_escapes_embedded_single_quotes)"
+        ));
+    }
+
+    #[test]
+    fn render_falls_back_to_expanded_function_name_without_doc_string() {
+        let markdown = render_markdown(&[Assertion {
+            file: "src/example.rs".into(),
+            function: Some("shell_quote_single_escapes_embedded_single_quotes".into()),
+            function_description: None,
+            macro_name: "assert_eq".into(),
+            expression: "1, 1".into(),
+        }]);
+
+        assert!(markdown.contains(
+            "- shell quote single escapes embedded single quotes. (shell_quote_single_escapes_embedded_single_quotes)"
+        ));
     }
 }
