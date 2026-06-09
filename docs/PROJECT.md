@@ -17,6 +17,7 @@ cargo-assertions
 ```
 
 The tool scans Rust source files, finds supported assertion macros, groups them by file and test/function, and writes a human-readable `ASSERTIONS.md` file.
+If a test has a doc comment, that text is preferred over the expanded function-name summary in the output.
 
 ## Product Goals
 
@@ -48,6 +49,7 @@ The tool scans Rust source files, finds supported assertion macros, groups them 
   - `debug_assert_eq!`
   - `debug_assert_ne!`
 - Groups output by file and test/function.
+- Uses test doc comments when present to describe the assertion group.
 - Writes Markdown to `tests/ASSERTIONS.md` by default.
 - Supports `--output <PATH>` for custom output locations.
 - Works both as:
@@ -93,8 +95,20 @@ Current output style:
 - Per-file sections using `##`
 - Per-test bullet format:
 
+Example source test:
+
+```rust
+/// Ensures single quotes escapes embedded single quotes
+#[test]
+fn shell_quote_single_escapes_embedded_single_quotes() {
+    assert_eq!(shell_quote("it's fine"), "'it'\''s fine'");
+}
+```
+
+Generated line:
+
 ```md
-- collect non interactive requires host when seed and cli are missing it. (collect_non_interactive_requires_host_when_seed_and_cli_are_missing_it)
+- Ensures single quotes escapes embedded single quotes (shell_quote_single_escapes_embedded_single_quotes)
 ```
 
 ## Design Principles
@@ -162,7 +176,7 @@ These are reasonable future improvements, not commitments:
 
 1. Configurable include/exclude paths.
 2. Configurable supported assertion macros.
-3. Better summaries derived from test names or doc comments.
+3. Richer summaries when no doc comment exists.
 4. Optional JSON output.
 5. Optional check mode for CI.
 6. Smarter handling of modules, nested test structures, and custom test frameworks.

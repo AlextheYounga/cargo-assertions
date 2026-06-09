@@ -26,7 +26,7 @@ It scans Rust files in the current project, finds supported assertion macros, an
 
 ## `src/config.rs`
 - load fails for invalid yaml. (load_fails_for_invalid_yaml)
-- load uses defaults for missing fields. (load_uses_defaults_for_missing_fields)
+- Ensures single quotes escapes embedded single quotes (shell_quote_single_escapes_embedded_single_quotes)
 ```
 
 ## Installation
@@ -103,10 +103,19 @@ debug_assert_ne!
 
 ## Output format
 
-Each generated line is sentence-first, with the original test name preserved in parentheses:
+Each generated line is sentence-first, with the original test name preserved in parentheses.
+If a test has a doc comment, that text is used instead of the expanded function name:
+
+```rust
+/// Ensures single quotes escapes embedded single quotes
+#[test]
+fn shell_quote_single_escapes_embedded_single_quotes() {
+    assert_eq!(shell_quote("it's fine"), "'it'\''s fine'");
+}
+```
 
 ```md
-- collect non interactive requires host when seed and cli are missing it. (collect_non_interactive_requires_host_when_seed_and_cli_are_missing_it)
+- Ensures single quotes escapes embedded single quotes (shell_quote_single_escapes_embedded_single_quotes)
 ```
 
 ## Good fit
@@ -122,7 +131,7 @@ This tool works well when you want:
 - It only documents supported assertion macros.
 - It does not currently support configuration files.
 - It does not currently read Cargo workspace membership explicitly; it scans Rust files from the current directory.
-- Test summaries are derived from function names, not natural-language annotations.
+- Test summaries fall back to expanded function names when no doc comment is present.
 
 ## Local development
 
