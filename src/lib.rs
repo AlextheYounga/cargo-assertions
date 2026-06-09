@@ -20,7 +20,8 @@ pub fn collect_workspace_assertions(root: &Path) -> Result<Vec<Assertion>> {
     let mut assertions = Vec::new();
     for file in files {
         let source_path = root.join(&file);
-        let source = fs::read_to_string(&source_path).with_context(|| format!("Failed to read {}", file.display()))?;
+        let source = fs::read_to_string(&source_path)
+            .with_context(|| format!("Failed to read {}", file.display()))?;
         assertions.extend(extract_assertions_from_source(&file, &source)?);
     }
 
@@ -29,7 +30,8 @@ pub fn collect_workspace_assertions(root: &Path) -> Result<Vec<Assertion>> {
 }
 
 pub fn extract_assertions_from_source(path: &Path, source: &str) -> Result<Vec<Assertion>> {
-    let syntax = syn::parse_file(source).with_context(|| format!("Failed to parse {}", path.display()))?;
+    let syntax =
+        syn::parse_file(source).with_context(|| format!("Failed to parse {}", path.display()))?;
     let mut visitor = AssertionVisitor::new(path);
     visitor.visit_file(&syntax);
     Ok(visitor.assertions)
@@ -76,7 +78,8 @@ pub fn write_assertions_file(root: &Path, output: &Path) -> Result<()> {
     let output = resolve_output_path(root, output);
 
     if let Some(parent) = output.parent() {
-        fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create {}", parent.display()))?;
     }
 
     fs::write(&output, markdown).with_context(|| format!("Failed to write {}", output.display()))
@@ -90,7 +93,11 @@ struct AssertionVisitor {
 
 impl AssertionVisitor {
     fn new(path: &Path) -> Self {
-        Self { path: display_path(path), function_stack: Vec::new(), assertions: Vec::new() }
+        Self {
+            path: display_path(path),
+            function_stack: Vec::new(),
+            assertions: Vec::new(),
+        }
     }
 }
 
@@ -116,7 +123,9 @@ impl<'ast> Visit<'ast> for AssertionVisitor {
 }
 
 fn collect_rust_files(root: &Path, path: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(path).with_context(|| format!("Failed to read directory {}", path.display()))? {
+    for entry in fs::read_dir(path)
+        .with_context(|| format!("Failed to read directory {}", path.display()))?
+    {
         let entry = entry?;
         let entry_path = entry.path();
         let name = entry.file_name();
@@ -129,7 +138,10 @@ fn collect_rust_files(root: &Path, path: &Path, files: &mut Vec<PathBuf>) -> Res
             continue;
         }
 
-        if entry_path.extension().is_some_and(|extension| extension == "rs") {
+        if entry_path
+            .extension()
+            .is_some_and(|extension| extension == "rs")
+        {
             files.push(relative_path(root, &entry_path));
         }
     }
@@ -141,28 +153,41 @@ fn collect_rust_files(root: &Path, path: &Path, files: &mut Vec<PathBuf>) -> Res
 fn assertion_macro_name(path: &syn::Path) -> Option<String> {
     let ident = path.segments.last()?.ident.to_string();
     match ident.as_str() {
-        "assert" | "assert_eq" | "assert_ne" | "debug_assert" | "debug_assert_eq" | "debug_assert_ne" => Some(ident),
+        "assert" | "assert_eq" | "assert_ne" | "debug_assert" | "debug_assert_eq"
+        | "debug_assert_ne" => Some(ident),
         _ => None,
     }
 }
 
 fn normalize_tokens(tokens: &proc_macro2::TokenStream) -> String {
-    tokens.to_token_stream().to_string().replace(" ,", ",").replace(" ;", ";").replace(" :: ", "::")
+    tokens
+        .to_token_stream()
+        .to_string()
+        .replace(" ,", ",")
+        .replace(" ;", ";")
+        .replace(" :: ", "::")
 }
 
 fn sort_assertions(assertions: &mut [Assertion]) {
     assertions.sort_by(|left, right| {
-        (&left.file, &left.function, &left.macro_name, &left.expression).cmp(&(
-            &right.file,
-            &right.function,
-            &right.macro_name,
-            &right.expression,
-        ))
+        (
+            &left.file,
+            &left.function,
+            &left.macro_name,
+            &left.expression,
+        )
+            .cmp(&(
+                &right.file,
+                &right.function,
+                &right.macro_name,
+                &right.expression,
+            ))
     });
 }
 
 fn relative_path(root: &Path, path: &Path) -> PathBuf {
-    path.strip_prefix(root).map_or_else(|_| path.to_path_buf(), Path::to_path_buf)
+    path.strip_prefix(root)
+        .map_or_else(|_| path.to_path_buf(), Path::to_path_buf)
 }
 
 fn display_path(path: &Path) -> String {
@@ -175,5 +200,9 @@ fn summarize_test_name(name: &str) -> String {
 }
 
 fn resolve_output_path(root: &Path, output: &Path) -> PathBuf {
-    if output.is_absolute() { output.to_path_buf() } else { root.join(output) }
+    if output.is_absolute() {
+        output.to_path_buf()
+    } else {
+        root.join(output)
+    }
 }
