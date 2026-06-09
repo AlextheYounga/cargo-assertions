@@ -2,6 +2,11 @@
 name = "cargo-assertions"
 version = "0.1.0"
 edition = "2024"
+authors=["Alex Younger <thealexyounger@proton.me>"]
+description="Rails-credentials-style encrypted env workflow for Unix projects."
+license="MIT"
+repository="https://github.com/AlextheYounga/cargo-assertions.git"
+
 
 [dependencies]
 anyhow = "1.0.102"
