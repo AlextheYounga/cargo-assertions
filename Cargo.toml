@@ -3,7 +3,7 @@ name = "cargo-assertions"
 version = "0.1.0"
 edition = "2024"
 authors=["Alex Younger <thealexyounger@proton.me>"]
-description="Rails-credentials-style encrypted env workflow for Unix projects."
+description="Generate a Markdown inventory of Rust test assertions."
 license="MIT"
 repository="https://github.com/AlextheYounga/cargo-assertions.git"
 
@@ -11,5 +11,6 @@ repository="https://github.com/AlextheYounga/cargo-assertions.git"
 [dependencies]
 anyhow = "1.0.102"
 clap = { version = "4.6.1", features = ["derive"] }
+proc-macro2 = "1.0"
 quote = "1.0.45"
 syn = { version = "2.0.117", features = ["full", "visit"] }
